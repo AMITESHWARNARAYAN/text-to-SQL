@@ -1,0 +1,33 @@
+# Byte-compiled / Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Training outputs, checkpoints, and large model weights
+outputs/
+artifacts/
+checkpoints/
+results/
+wandb/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.gguf
+
+# Datasets & local caches
+data/
+.cache/
+huggingface/
+
+# Notebooks & OS
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+.env

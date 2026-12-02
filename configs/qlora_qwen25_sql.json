@@ -1,0 +1,55 @@
+{
+  "project_name": "text-to-sql",
+  "model": {
+    "base_model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+    "max_length": 512,
+    "load_in_4bit": true,
+    "bnb_4bit_quant_type": "nf4",
+    "bnb_4bit_use_double_quant": true
+  },
+  "dataset": {
+    "dataset_id": "b-mc2/sql-create-context",
+    "seed": 42,
+    "max_train_samples": 6000,
+    "max_val_samples": 500,
+    "max_test_samples": 500,
+    "train_ratio": 0.8,
+    "val_ratio": 0.1
+  },
+  "lora": {
+    "r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "bias": "none",
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ]
+  },
+  "training": {
+    "output_dir": "outputs/qwen25-1.5b-sql-lora",
+    "num_train_epochs": 1,
+    "per_device_train_batch_size": 4,
+    "per_device_eval_batch_size": 4,
+    "gradient_accumulation_steps": 4,
+    "learning_rate": 0.0002,
+    "lr_scheduler_type": "cosine",
+    "warmup_ratio": 0.05,
+    "weight_decay": 0.01,
+    "logging_steps": 25,
+    "eval_steps": 100,
+    "save_steps": 100,
+    "gradient_checkpointing": true,
+    "packing": false
+  },
+  "evaluation": {
+    "max_new_tokens": 192,
+    "batch_size": 8,
+    "bootstrap_samples": 1000
+  }
+}
