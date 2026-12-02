@@ -39,6 +39,7 @@ def load_causal_lm(
 ):
     """Load base causal LM (optionally 4-bit QLoRA) and attach a PEFT adapter if given."""
     import torch
+    import transformers
     from transformers import AutoModelForCausalLM, BitsAndBytesConfig
 
     compute_dtype = get_compute_dtype()
@@ -51,9 +52,15 @@ def load_causal_lm(
             bnb_4bit_compute_dtype=compute_dtype,
         )
 
+    ver_parts = []
+    for part in transformers.__version__.split(".")[:2]:
+        digits = "".join(ch for ch in part if ch.isdigit())
+        ver_parts.append(int(digits) if digits else 0)
+    dtype_key = "dtype" if tuple(ver_parts) >= (4, 56) else "torch_dtype"
+
     model_kwargs: dict[str, Any] = {
         "device_map": "auto" if torch.cuda.is_available() else None,
-        "torch_dtype": compute_dtype,
+        dtype_key: compute_dtype,
         "trust_remote_code": False,
     }
     if quantization_config is not None:

@@ -20,6 +20,7 @@ from text2sql.metrics import (
     validate_sqlite_query,
 )
 from text2sql.prompts import build_messages, extract_sql
+from text2sql.train import _build_sft_config
 
 
 class TestPrompts(unittest.TestCase):
@@ -158,6 +159,49 @@ class TestMetricsAndSqliteValidation(unittest.TestCase):
         cfg = load_config(cfg_path)
         self.assertEqual(cfg.model.base_model_id, "Qwen/Qwen2.5-1.5B-Instruct")
         self.assertEqual(cfg.lora.r, 16)
+
+    def test_build_sft_config_handles_warmup_steps_fallback(self) -> None:
+        class DummySFTConfigNoWarmupRatio:
+            def __init__(
+                self,
+                output_dir,
+                num_train_epochs,
+                per_device_train_batch_size,
+                per_device_eval_batch_size,
+                gradient_accumulation_steps,
+                learning_rate,
+                lr_scheduler_type,
+                warmup_steps,
+                weight_decay,
+                logging_steps,
+                eval_steps,
+                save_steps,
+                save_total_limit,
+                bf16,
+                fp16,
+                gradient_checkpointing,
+                report_to,
+                seed,
+                eval_strategy,
+                max_length,
+                dataset_text_field,
+                packing,
+            ):
+                self.warmup_steps = warmup_steps
+                self.max_length = max_length
+
+        cfg_path = Path(__file__).resolve().parents[1] / "configs" / "qlora_qwen25_sql.json"
+        cfg = load_config(cfg_path)
+        built = _build_sft_config(
+            cfg,
+            Path("outputs/test"),
+            use_bf16=False,
+            use_fp16=True,
+            num_train_examples=6000,
+            sft_config_cls=DummySFTConfigNoWarmupRatio,
+        )
+        self.assertEqual(built.warmup_steps, 18)
+        self.assertEqual(built.max_length, 512)
 
 
 if __name__ == "__main__":

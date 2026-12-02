@@ -46,10 +46,20 @@ def _plot_training_loss(log_history: list[dict[str, Any]], out_path: Path) -> No
     plt.close(fig)
 
 
-def _build_sft_config(cfg: ProjectConfig, output_dir: Path, use_bf16: bool, use_fp16: bool):
-    from trl import SFTConfig
+def _build_sft_config(
+    cfg: ProjectConfig,
+    output_dir: Path,
+    use_bf16: bool,
+    use_fp16: bool,
+    num_train_examples: int,
+    sft_config_cls: Any = None,
+):
+    if sft_config_cls is None:
+        from trl import SFTConfig as sft_config_cls
 
-    sig_params = inspect.signature(SFTConfig.__init__).parameters
+    import math
+
+    sig_params = inspect.signature(sft_config_cls.__init__).parameters
     kwargs: dict[str, Any] = {
         "output_dir": str(output_dir / "checkpoints"),
         "num_train_epochs": cfg.training.num_train_epochs,
@@ -58,7 +68,6 @@ def _build_sft_config(cfg: ProjectConfig, output_dir: Path, use_bf16: bool, use_
         "gradient_accumulation_steps": cfg.training.gradient_accumulation_steps,
         "learning_rate": cfg.training.learning_rate,
         "lr_scheduler_type": cfg.training.lr_scheduler_type,
-        "warmup_ratio": cfg.training.warmup_ratio,
         "weight_decay": cfg.training.weight_decay,
         "logging_steps": cfg.training.logging_steps,
         "eval_steps": cfg.training.eval_steps,
@@ -70,6 +79,17 @@ def _build_sft_config(cfg: ProjectConfig, output_dir: Path, use_bf16: bool, use_
         "report_to": "none",
         "seed": cfg.dataset.seed,
     }
+
+    if "warmup_ratio" in sig_params:
+        kwargs["warmup_ratio"] = cfg.training.warmup_ratio
+    elif "warmup_steps" in sig_params:
+        effective_batch = max(
+            1,
+            cfg.training.per_device_train_batch_size * cfg.training.gradient_accumulation_steps,
+        )
+        steps_per_epoch = max(1, math.ceil(num_train_examples / effective_batch))
+        total_steps = max(1, int(steps_per_epoch * cfg.training.num_train_epochs))
+        kwargs["warmup_steps"] = max(1, int(total_steps * cfg.training.warmup_ratio))
 
     if "eval_strategy" in sig_params:
         kwargs["eval_strategy"] = "steps"
@@ -86,7 +106,13 @@ def _build_sft_config(cfg: ProjectConfig, output_dir: Path, use_bf16: bool, use_
     if "packing" in sig_params:
         kwargs["packing"] = cfg.training.packing
 
-    return SFTConfig(**kwargs)
+    accepts_var_kw = any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values()
+    )
+    if not accepts_var_kw:
+        kwargs = {k: v for k, v in kwargs.items() if k in sig_params}
+
+    return sft_config_cls(**kwargs)
 
 
 def run_training(cfg: ProjectConfig, output_dir_override: str | None = None) -> Path:
@@ -162,7 +188,13 @@ def run_training(cfg: ProjectConfig, output_dir_override: str | None = None) -> 
     compute_dtype = get_compute_dtype()
     use_bf16 = compute_dtype == torch.bfloat16
     use_fp16 = compute_dtype == torch.float16
-    sft_config = _build_sft_config(cfg, output_dir, use_bf16=use_bf16, use_fp16=use_fp16)
+    sft_config = _build_sft_config(
+        cfg,
+        output_dir,
+        use_bf16=use_bf16,
+        use_fp16=use_fp16,
+        num_train_examples=len(train_hf),
+    )
 
     trainer_sig = inspect.signature(SFTTrainer.__init__).parameters
     trainer_kwargs: dict[str, Any] = {
